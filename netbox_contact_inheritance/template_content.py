@@ -42,6 +42,7 @@ class AllContactsPanel(PluginTemplateExtension):
         'dcim.rack',
         'dcim.device',
         'virtualization.virtualmachine',
+        'virtualization.cluster',
     ]
 
     def right_page(self):
@@ -53,7 +54,7 @@ class AllContactsPanel(PluginTemplateExtension):
         })
 
     def alerts(self):
-        return _contacts_tab_hint(self, 'region, site, location, rack')
+        return _contacts_tab_hint(self, 'region, site, location, rack, or the manufacturer or cluster')
 
 
 class CircuitContactsPanel(PluginTemplateExtension):

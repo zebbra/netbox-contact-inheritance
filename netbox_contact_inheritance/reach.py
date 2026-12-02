@@ -10,11 +10,11 @@ from urllib.parse import urlencode
 from django.urls import reverse
 
 from circuits.models import Circuit, Provider
-from dcim.models import Device, Location, Rack, Region, Site, SiteGroup
-from virtualization.models import VirtualMachine
+from dcim.models import Device, Location, Manufacturer, Rack, Region, Site, SiteGroup
+from virtualization.models import Cluster, ClusterGroup, VirtualMachine
 
 from .resolver import resolve_depth
-from .rules import DEPTH_NONE, reaches
+from .rules import reaches
 
 # (column key, level used for the depth check, model, list view)
 COLUMNS = (
@@ -23,12 +23,25 @@ COLUMNS = (
     ('racks', 'rack', Rack, 'dcim:rack_list'),
     ('devices', 'device', Device, 'dcim:device_list'),
     ('vms', 'device', VirtualMachine, 'virtualization:virtualmachine_list'),
-    ('circuits', None, Circuit, 'circuits:circuit_list'),
+    ('clusters', 'device', Cluster, 'virtualization:cluster_list'),
+    ('circuits', 'device', Circuit, 'circuits:circuit_list'),
 )
 COLUMN_LABELS = {
     'sites': 'Sites', 'locations': 'Locations', 'racks': 'Racks', 'devices': 'Devices', 'vms': 'VMs',
-    'circuits': 'Circuits',
+    'clusters': 'Clusters', 'circuits': 'Circuits',
 }
+
+# Level of the assigned object, for the depth check; side branches reach unless the depth is "none"
+SOURCE_LEVELS = (
+    (Provider, 'provider'),
+    (Manufacturer, 'manufacturer'),
+    (Cluster, 'cluster'),
+    (ClusterGroup, 'clustergroup'),
+)
+
+
+def _source_level(obj):
+    return next((level for model, level in SOURCE_LEVELS if isinstance(obj, model)), None)
 
 
 def _scopes(obj):
@@ -76,6 +89,18 @@ def _scopes(obj):
         }
     if isinstance(obj, Provider):
         return {'circuits': ({'provider': obj}, {'provider_id': obj.pk})}
+    if isinstance(obj, Manufacturer):
+        return {'devices': ({'device_type__manufacturer': obj}, {'manufacturer_id': obj.pk})}
+    if isinstance(obj, Cluster):
+        params = {'cluster_id': obj.pk}
+        return {'devices': ({'cluster': obj}, params), 'vms': ({'cluster': obj}, params)}
+    if isinstance(obj, ClusterGroup):
+        params = {'cluster_group_id': obj.pk}
+        return {
+            'clusters': ({'group': obj}, {'group_id': obj.pk}),
+            'devices': ({'cluster__group': obj}, params),
+            'vms': ({'cluster__group': obj}, params),
+        }
     if isinstance(obj, Rack):
         return {'devices': ({'rack': obj}, {'rack_id': obj.pk})}
     return {}
@@ -99,11 +124,11 @@ class ReachRow:
 def get_reach(assignment, user=None):
     depth, origin = resolve_depth(assignment)
     scopes = _scopes(assignment.object) if assignment.object is not None else {}
+    source_level = _source_level(assignment.object)
     cells = {}
     for key, level, model, viewname in COLUMNS:
         scope = scopes.get(key)
-        # Circuits inherit from their provider unless the depth is "none"
-        reached = depth != DEPTH_NONE if level is None else reaches(level, depth)
+        reached = reaches(level, depth, source_level=source_level)
         if scope is None or not reached:
             cells[key] = ReachCell(reached=False)
             continue

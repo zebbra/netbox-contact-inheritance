@@ -12,7 +12,7 @@ from netbox_contact_inheritance.circuit_contacts import get_circuit_sections
 from netbox_contact_inheritance.reach import get_contact_reach
 from netbox_contact_inheritance.resolver import get_effective_contacts
 from tenancy.models import Contact
-from virtualization.models import VirtualMachine
+from virtualization.models import Cluster, VirtualMachine
 
 settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, 'testserver']  # Django test client host
 User = get_user_model()
@@ -81,6 +81,32 @@ try:
         expect(VirtualMachine.objects.get(name='vm-app-01'), {
             ('NOC', 'Technical'): 'Bern Campus',
             ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Cluster Owner Bern', 'Technical'): 'bern-cluster',
+            ('VMware Team', 'Technical'): 'VMware Prod',
+        })
+        # Side branches: manufacturer of a device, cluster and cluster group of a host
+        expect(Device.objects.get(name='fw-bern-01'), {
+            ('Linux Admins', 'Technical'): 'Gebaeude A',
+            ('NOC', 'Technical'): 'Bern Campus',
+            ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Fortinet TAC', 'Vendor Support'): 'Fortinet',
+        })
+        expect(Device.objects.get(name='fw-thun-01'), {
+            ('Hauswart Thun', 'Facility'): 'Thun Aussenstelle',
+            ('NOC', 'Technical'): 'Schweiz',
+            ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Fortinet TAC', 'Vendor Support'): 'Fortinet',
+        })
+        expect(Device.objects.get(name='esx-bern-01'), {
+            ('Linux Admins', 'Technical'): 'Gebaeude A',
+            ('NOC', 'Technical'): 'Bern Campus',
+            ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Cluster Owner Bern', 'Technical'): 'bern-cluster',
+            ('VMware Team', 'Technical'): 'VMware Prod',
+        })
+        expect(Cluster.objects.get(name='bern-cluster'), {
+            ('Cluster Owner Bern', 'Technical'): 'direct',
+            ('VMware Team', 'Technical'): 'VMware Prod',
         })
         expect(Location.objects.get(name='Serverraum 1'), {
             ('Hauswart RZ', 'Facility'): 'RZ Zuerich West',
@@ -92,10 +118,10 @@ try:
             ('Pikett IT', 'Escalation'): 'Schweiz',
         })
 
-        # Reverse view: counts per level below each assignment, None = not reached
+        # Reverse view: counts per level below each assignment, for the levels it reaches
         def reach(contact):
             return {
-                str(r.assignment.object): {k: (c.count if c.reached else None) for k, c in r.cells.items()}
+                str(r.assignment.object): {k: c.count for k, c in r.cells.items() if c.reached}
                 for r in get_contact_reach(Contact.objects.get(name=contact))
             }
 
@@ -106,26 +132,26 @@ try:
                 print('     expected', expected)
 
         expect_reach('NOC', {
-            'Schweiz': {'sites': 4, 'locations': 7, 'racks': 3, 'devices': 7, 'vms': 1, 'circuits': None},
-            'Bern Campus': {'sites': None, 'locations': 3, 'racks': 1, 'devices': 2, 'vms': 1, 'circuits': None},
+            'Schweiz': {'sites': 4, 'locations': 7, 'racks': 3, 'devices': 10, 'vms': 1},
+            'Bern Campus': {'locations': 3, 'racks': 1, 'devices': 4, 'vms': 1},
         })
         expect_reach('Facility Region Bern', {
-            'Bern': {'sites': 2, 'locations': None, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'Bern': {'sites': 2},
         })
         expect_reach('Facility Region Zuerich', {
-            'Zuerich': {'sites': 2, 'locations': None, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'Zuerich': {'sites': 2},
         })
         expect_reach('Hauswart RZ', {
-            'RZ Zuerich West': {'sites': None, 'locations': 3, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'RZ Zuerich West': {'locations': 3},
         })
         expect_reach('Hauswart Thun', {
-            'Thun Aussenstelle': {'sites': None, 'locations': 0, 'racks': 1, 'devices': 2, 'vms': 0, 'circuits': None},
+            'Thun Aussenstelle': {'locations': 0, 'racks': 1, 'devices': 3, 'vms': 0},
         })
         expect_reach('Elektriker Gebaeude A', {
-            'Gebaeude A': {'sites': None, 'locations': 2, 'racks': 1, 'devices': None, 'vms': None, 'circuits': None},
+            'Gebaeude A': {'locations': 2, 'racks': 1},
         })
         expect_reach('Rack Owner Max', {
-            'sw-bern-a-101-01': {'sites': None, 'locations': None, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'sw-bern-a-101-01': {},
         })
 
         # Circuits: own and provider contacts, then per side the scope and the cabled devices
@@ -180,13 +206,16 @@ try:
         check(len(z) == 1 and [d.name for d in z[0].devices] == ['srv-rz-a01-01'],
               'termination Z finds the server through the patch panel')
         expect_reach('Fibernet NOC', {
-            'Fibernet AG': {'sites': None, 'locations': None, 'racks': None, 'devices': None, 'vms': None,
-                            'circuits': 2},
+            'Fibernet AG': {'circuits': 2},
         })
         expect_reach('Fibernet Account Manager', {
-            'Fibernet AG': {'sites': None, 'locations': None, 'racks': None, 'devices': None, 'vms': None,
-                            'circuits': None},
+            'Fibernet AG': {},
         })
+
+        expect_reach('Fortinet TAC', {'Fortinet': {'devices': 2}})
+        expect_reach('Fortinet Account Manager', {'Fortinet': {}})
+        expect_reach('VMware Team', {'VMware Prod': {'clusters': 1, 'devices': 1, 'vms': 1}})
+        expect_reach('Cluster Owner Bern', {'bern-cluster': {'devices': 1, 'vms': 1}})
 
         admin = User.objects.get(username='admin')
         c = Client()
@@ -246,6 +275,23 @@ try:
         check(r.status_code == 200 and data.get('count') == 11 and lea and lea['section'] == 'Z'
               and lea['via']['display'] == 'srv-rz-a01-01',
               f'api circuit: 11 entries, Lea on side Z via the server (status {r.status_code}, {data.get("count")})')
+
+        cl = Cluster.objects.get(name='bern-cluster')
+        r = c.get(cl.get_absolute_url())
+        html = r.content.decode()
+        check(r.status_code == 200 and 'All Contacts' in html and 'VMware Team' in html,
+              f'cluster page shows panel (status {r.status_code})')
+        tac = Contact.objects.get(name='Fortinet TAC')
+        forti = tac.assignments.first().object
+        r = c.get(tac.get_absolute_url())
+        check(r.status_code == 200 and f'/dcim/devices/?manufacturer_id={forti.pk}' in r.content.decode(),
+              f'contact page links the manufacturer devices (status {r.status_code})')
+        r = c.get('/api/plugins/contact-inheritance/effective-contacts/',
+                  {'object_type': 'virtualization.virtualmachine', 'object_id': VirtualMachine.objects.get(name='vm-app-01').pk})
+        data = r.json() if r.status_code == 200 else {}
+        vmw = next((x for x in data.get('results', []) if x['contact']['name'] == 'VMware Team'), None)
+        check(r.status_code == 200 and vmw and vmw['source']['level'] == 'clustergroup' and vmw['source']['distance'] == 2,
+              f'api VM: VMware Team from the cluster group (status {r.status_code})')
 
         r = c.get('/api/schema/')
         check(r.status_code == 200, f'api schema still renders (status {r.status_code})')

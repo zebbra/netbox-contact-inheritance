@@ -34,6 +34,15 @@ def test_nested_parent_reaches_child_of_same_level():
     assert not rules.reaches('location', 'site')
 
 
+def test_side_branch_reaches_unless_none():
+    for level in ('manufacturer', 'cluster', 'clustergroup', 'provider'):
+        assert rules.reaches('device', 'site', source_level=level)
+        assert rules.reaches('device', 'device', source_level=level)
+        assert not rules.reaches('device', 'none', source_level=level)
+    # location chain keeps its depth limit
+    assert not rules.reaches('device', 'site', source_level='site')
+
+
 def test_normalize_depth():
     assert rules.normalize_depth('rack') == 'rack'
     assert rules.normalize_depth(None) == 'device'

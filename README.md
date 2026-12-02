@@ -1,7 +1,7 @@
 # netbox-contact-inheritance
 
 NetBox plugin that shows contacts inherited from region, site group, site, location and rack on the
-objects below them. A facility manager assigned to a region shows up on every site, location and rack
+objects below them, and from manufacturers, clusters and providers on their devices, VMs and circuits. A facility manager assigned to a region shows up on every site, location and rack
 in it, and each entry tells where it is inherited from. You maintain one assignment instead of
 thousands.
 
@@ -40,10 +40,10 @@ to a device.
 <img src="docs/effective-contacts-device.png" alt="Effective contacts on a device" width="460">
 
 
-- An **All Contacts** panel on site, location, rack, device and virtual machine pages. It lists
+- An **All Contacts** panel on site, location, rack, device, virtual machine and cluster pages. It lists
   the object's own contacts plus the inherited ones, with the object each one comes from.
-- A **Reach** panel on contact pages: per assignment, how many sites, locations, racks, devices and
-  VMs below the assigned object inherit it. Each count links to the regular NetBox list filtered to
+- A **Reach** panel on contact pages: per assignment, how many sites, locations, racks, devices, VMs,
+  clusters and circuits below the assigned object inherit it. Each count links to the regular NetBox list filtered to
   exactly those objects. When someone leaves, you see at a glance what depends on them.
 - A one-line hint on the native **Contacts** tab: it lists direct assignments only, prefer parent
   objects, and N more contacts are inherited (linking to *All Contacts*).
@@ -52,6 +52,11 @@ to a device.
   termination is attached to, plus those of the devices cabled to it. The cable path is traced through
   patch panels, and such entries are marked "via cable". A circuit termination page shows its own
   side. Provider contacts reach the circuits unless their inherit depth is `none`.
+- **Manufacturers:** contacts of a manufacturer reach all devices of its device types, e.g. the vendor
+  support on every FortiGate. They reach the devices unless their inherit depth is `none`, so an account
+  manager with `none` stays on the manufacturer.
+- **Clusters:** contacts of a cluster reach its VMs and its host devices; contacts of a cluster group
+  reach its clusters, their VMs and hosts. Here too, everything but `none` reaches them.
 - A read-only API endpoint with the effective contacts of an object:
 
   ```
@@ -71,9 +76,14 @@ to a device.
 Region (and parents) ─┐
 Site Group (and parents) ─┴─ Site ── Location (and parents) ── Rack ── Device
                               └──────────────────────────────────── Virtual Machine
+
+Side branches:  Manufacturer ── Device
+                Cluster Group ── Cluster ── Virtual Machine, host Device
+                Provider ── Circuit
 ```
 
-If the same contact has the same role on several levels, only the nearest assignment is shown.
+If the same contact has the same role on several levels, only the nearest assignment is shown. The
+side branches count as one level up (cluster group two).
 
 ### Inherit depth
 
@@ -90,6 +100,9 @@ Example (as in the dev seed): the role *Facility* defaults to `site`, so the reg
 shows on the sites only. The caretaker of a datacenter gets `location`: building, floors and rooms,
 but the racks belong to IT. The electrician of a building gets `rack`. At a small branch site the
 caretaker also restarts the server and gets `device`.
+
+The depth levels apply to the location hierarchy. On the side branches (provider, manufacturer, cluster,
+cluster group) only `none` matters: any other value reaches the whole branch.
 
 The Circuits column of the reach panel counts circuits for provider assignments only. Virtual circuits
 are not supported yet.
@@ -137,6 +150,7 @@ uvx pytest tests         # inheritance rules, no NetBox needed
 ```
 
 Code changes need `docker compose up -d --force-recreate netbox`. The seed builds Schweiz › Bern with a
-campus (building, floor, room, rack) and a small branch site, plus contacts on several levels. The
+campus (building, floor, room, rack) and a small branch site, a Fortinet manufacturer, a cluster group,
+plus contacts on several levels. The
 smoke test checks the effective contacts per object, the panel, the API and permissions, then rolls
 back.

@@ -7,11 +7,11 @@ from django.db.models import Q
 from core.models import ObjectType
 from dcim.models import Device, Location, Rack, Region, Site, SiteGroup
 from tenancy.models import ContactAssignment
-from virtualization.models import VirtualMachine
+from virtualization.models import Cluster, VirtualMachine
 
 from .rules import DEFAULT_DEPTH, normalize_depth, pick_nearest, reaches
 
-SUPPORTED_MODELS = (Region, SiteGroup, Site, Location, Rack, Device, VirtualMachine)
+SUPPORTED_MODELS = (Region, SiteGroup, Site, Location, Rack, Device, VirtualMachine, Cluster)
 
 LEVEL_LABELS = {
     'region': 'Region',
@@ -22,6 +22,9 @@ LEVEL_LABELS = {
     'device': 'Device',
     'provider': 'Provider',
     'circuit': 'Circuit',
+    'manufacturer': 'Manufacturer',
+    'cluster': 'Cluster',
+    'clustergroup': 'Cluster Group',
 }
 
 
@@ -68,7 +71,32 @@ def get_chain(obj):
         return _nested(obj, 'sitegroup')
     if isinstance(obj, Region):
         return _nested(obj, 'region')
+    if isinstance(obj, Cluster):
+        return [('cluster', obj)]
     raise TypeError(f'Contact inheritance is not supported for {obj._meta.label}')
+
+
+def _cluster_branch(cluster, distance):
+    if cluster is None:
+        return []
+    branch = [('cluster', cluster, distance)]
+    if cluster.group:
+        branch.append(('clustergroup', cluster.group, distance + 1))
+    return branch
+
+
+def get_side_chain(obj):
+    """
+    Return [(level, object, distance), ...] for the side branches obj inherits from: the manufacturer
+    of a device, the cluster and cluster group of a device or VM, the cluster group of a cluster.
+    """
+    if isinstance(obj, Device):
+        return [('manufacturer', obj.device_type.manufacturer, 1), *_cluster_branch(obj.cluster, 1)]
+    if isinstance(obj, VirtualMachine):
+        return _cluster_branch(obj.cluster, 1)
+    if isinstance(obj, Cluster):
+        return _cluster_branch(obj, 0)[1:]
+    return []
 
 
 def resolve_depth(assignment, cfg=None):
@@ -118,9 +146,12 @@ def get_effective_contacts(obj, user=None):
     chain = get_chain(obj)
     target_level = chain[0][0]
 
+    entries = [(level, node, distance) for distance, (level, node) in enumerate(chain)]
+    entries += get_side_chain(obj)
+
     position = {}
     ids_by_type = defaultdict(set)
-    for distance, (level, node) in enumerate(chain):
+    for level, node, distance in entries:
         ot = ObjectType.objects.get_for_model(node)
         position[(ot.pk, node.pk)] = (distance, level, node)
         ids_by_type[ot.pk].add(node.pk)
@@ -137,7 +168,7 @@ def get_effective_contacts(obj, user=None):
         distance, level, node = position[(a.object_type_id, a.object_id)]
         depth, _ = resolve_depth(a, cfg)
         inherited = distance > 0
-        if not reaches(target_level, depth, inherited):
+        if not reaches(target_level, depth, inherited, source_level=level):
             continue
         candidates.append({
             'contact': a.contact_id,
