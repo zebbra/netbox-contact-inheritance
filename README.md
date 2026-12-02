@@ -57,6 +57,12 @@ to a device.
   manager with `none` stays on the manufacturer.
 - **Clusters:** contacts of a cluster reach its VMs and its host devices; contacts of a cluster group
   reach its clusters, their VMs and hosts. Here too, everything but `none` reaches them.
+- **Contacts in custom fields:** a custom field of type object or multiple objects that points at
+  *Contact* (e.g. `maintenance_partner` on devices) shows its contacts in *All Contacts* too, as
+  "Field" entries on the object itself. They are not inherited. Their role is the one set for the field
+  in `contact_field_roles`, else the contact role whose slug is the field name with `-` for `_`
+  (`maintenance-partner`). Use this for values that belong to the single object rather than to a level,
+  such as the support partner that depends on the purchase batch.
 - A read-only API endpoint with the effective contacts of an object:
 
   ```
@@ -66,7 +72,8 @@ to a device.
   Each result holds the assignment, the full contact, role, priority, `inherited`, the applied
   `inherit_depth` and the `source` object (type, id, level, distance). For `circuits.circuit` and
   `circuits.circuittermination`, each result also has a `section` (`circuit`, `A`, `Z`) and `via`
-  (the cabled device, or null).
+  (the cabled device, or null). For contacts from a custom field, `assignment` is null and `field`
+  holds the field's name and label.
 
 <img src="docs/reach-contact.png" alt="Reach of a contact" width="760">
 
@@ -129,6 +136,7 @@ PLUGINS_CONFIG = {
     "netbox_contact_inheritance": {
         "depth_field": "inherit_depth",  # name of the custom field
         "default_depth": "device",
+        "contact_field_roles": {},       # custom field name -> contact role slug, for contacts in custom fields
     },
 }
 ```
@@ -150,7 +158,7 @@ uvx pytest tests         # inheritance rules, no NetBox needed
 ```
 
 Code changes need `docker compose up -d --force-recreate netbox`. The seed builds Schweiz › Bern with a
-campus (building, floor, room, rack) and a small branch site, a Fortinet manufacturer, a cluster group,
+campus (building, floor, room, rack) and a small branch site, a Fortinet manufacturer, a cluster group, a `maintenance_partner` custom field,
 plus contacts on several levels. The
 smoke test checks the effective contacts per object, the panel, the API and permissions, then rolls
 back.

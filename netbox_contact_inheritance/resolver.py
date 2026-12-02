@@ -6,10 +6,10 @@ from django.db.models import Q
 
 from core.models import ObjectType
 from dcim.models import Device, Location, Rack, Region, Site, SiteGroup
-from tenancy.models import ContactAssignment
+from tenancy.models import Contact, ContactAssignment, ContactRole
 from virtualization.models import Cluster, VirtualMachine
 
-from .rules import DEFAULT_DEPTH, normalize_depth, pick_nearest, reaches
+from .rules import DEFAULT_DEPTH, DEPTH_NONE, normalize_depth, pick_nearest, reaches
 
 SUPPORTED_MODELS = (Region, SiteGroup, Site, Location, Rack, Device, VirtualMachine, Cluster)
 
@@ -33,6 +33,7 @@ def plugin_settings():
     return {
         'depth_field': cfg.get('depth_field', 'inherit_depth'),
         'default_depth': normalize_depth(cfg.get('default_depth'), DEFAULT_DEPTH),
+        'contact_field_roles': cfg.get('contact_field_roles', {}),
     }
 
 
@@ -123,10 +124,44 @@ class EffectiveContact:
     depth: str
     via: object = None  # device reached over a cable, for circuit terminations
     section: str = None  # circuits only: 'circuit', 'A' or 'Z'
+    field: object = None  # custom field the contact comes from; assignment is then unsaved
 
     @property
     def source_label(self):
         return LEVEL_LABELS[self.source_level]
+
+
+def field_contacts(obj, user=None, cfg=None):
+    """
+    Contacts referenced by custom fields of type object or multiple objects (related to Contact) on obj,
+    as EffectiveContact entries with an unsaved ContactAssignment. The role is the one configured in
+    contact_field_roles for the field, else the role whose slug is the field name with - for _.
+    """
+    from extras.choices import CustomFieldTypeChoices
+    from extras.models import CustomField
+
+    cfg = cfg or plugin_settings()
+    fields = CustomField.objects.filter(
+        object_types=ObjectType.objects.get_for_model(obj),
+        related_object_type=ObjectType.objects.get_for_model(Contact),
+        type__in=(CustomFieldTypeChoices.TYPE_OBJECT, CustomFieldTypeChoices.TYPE_MULTIOBJECT),
+    )
+    result = []
+    for cf in fields:
+        value = obj.custom_field_data.get(cf.name)
+        ids = value if isinstance(value, list) else [value] if value else []
+        if not ids:
+            continue
+        contacts = Contact.objects.filter(pk__in=ids)
+        if user is not None:
+            contacts = contacts.restrict(user, 'view')
+        role_slug = cfg['contact_field_roles'].get(cf.name, cf.name.replace('_', '-'))
+        role = ContactRole.objects.filter(slug=role_slug).first()
+        for contact in contacts:
+            a = ContactAssignment(object_type=ObjectType.objects.get_for_model(obj), object_id=obj.pk,
+                                  contact=contact, role=role, priority='')
+            result.append(EffectiveContact(a, obj, None, 0, False, DEPTH_NONE, field=cf))
+    return result
 
 
 def get_effective_contacts(obj, user=None):
@@ -177,6 +212,16 @@ def get_effective_contacts(obj, user=None):
             'priority': a.priority,
             'sort_name': a.contact.name,
             'item': EffectiveContact(a, node, level, distance, inherited, depth),
+        })
+    for ec in field_contacts(obj, user, cfg):
+        ec.source_level = target_level
+        candidates.append({
+            'contact': ec.assignment.contact_id,
+            'role': ec.assignment.role_id,
+            'distance': 0,
+            'priority': '',
+            'sort_name': ec.assignment.contact.name,
+            'item': ec,
         })
 
     return [c['item'] for c in pick_nearest(candidates)]

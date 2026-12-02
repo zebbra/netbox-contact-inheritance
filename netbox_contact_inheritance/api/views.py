@@ -50,7 +50,8 @@ class EffectiveContactsView(APIView):
         for ec in get_effective_contacts(obj, request.user):
             a = ec.assignment
             results.append({
-                'assignment': ContactAssignmentSerializer(a, nested=True, context=ctx).data,
+                'assignment': None if ec.field else ContactAssignmentSerializer(a, nested=True, context=ctx).data,
+                'field': {'name': ec.field.name, 'label': ec.field.label} if ec.field else None,
                 'contact': ContactSerializer(a.contact, context=ctx).data,
                 'role': ContactRoleSerializer(a.role, nested=True, context=ctx).data if a.role else None,
                 'priority': a.priority or None,

@@ -5,6 +5,8 @@ from dcim.models import (
     Cable, Device, DeviceRole, DeviceType, FrontPort, Interface, Location, Manufacturer, PortMapping, Rack, RearPort,
     Region, Site, SiteGroup,
 )
+from core.models import ObjectType
+from extras.models import CustomField
 from tenancy.models import Contact, ContactAssignment, ContactGroup, ContactRole
 from virtualization.models import Cluster, ClusterGroup, ClusterType, VirtualMachine
 
@@ -160,6 +162,19 @@ for name, email, phone in (
     people[name] = p
 
 ContactAssignment.objects.all().delete()
+
+# A custom field that points at a contact: the maintenance partner of a device
+partner_role = get(ContactRole, name='Maintenance Partner', defaults={'slug': 'maintenance-partner'})
+partners = tree(ContactGroup, 'Maintenance Partners')
+spie = get(Contact, name='SPIE WTO20011', defaults={'email': 'rma@spie.example'})
+spie.groups.add(partners)
+cf = get(CustomField, name='maintenance_partner', defaults={
+    'type': 'object', 'label': 'Maintenance Partner', 'related_object_type': ObjectType.objects.get_for_model(Contact)})
+cf.object_types.add(ObjectType.objects.get_for_model(Device))
+for d in (fw_bern, esx):
+    d.refresh_from_db()
+    d.custom_field_data['maintenance_partner'] = spie.pk
+    d.save()
 
 
 def assign(obj, contact, role, priority='', depth=None):

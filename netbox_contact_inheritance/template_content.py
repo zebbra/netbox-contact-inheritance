@@ -24,7 +24,7 @@ def _contacts_tab_hint(extension, parents):
     if not _can_view(context) or not _on_contacts_tab(context):
         return ''
     obj = context['object']
-    inherited = sum(1 for ec in get_effective_contacts(obj, context['request'].user) if ec.inherited)
+    inherited = sum(1 for ec in get_effective_contacts(obj, context['request'].user) if ec.inherited or ec.field)
     return extension.render('netbox_contact_inheritance/contacts_tab_hint.html', {
         'parents': parents,
         'inherited_count': inherited,

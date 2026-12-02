@@ -34,7 +34,9 @@ def check(cond, msg):
 
 def summary(obj):
     return {
-        (ec.assignment.contact.name, ec.assignment.role.name): (str(ec.source) if ec.inherited else 'direct')
+        (ec.assignment.contact.name, ec.assignment.role.name): (
+            f'field {ec.field.name}' if ec.field else str(ec.source) if ec.inherited else 'direct'
+        )
         for ec in get_effective_contacts(obj)
     }
 
@@ -90,6 +92,7 @@ try:
             ('NOC', 'Technical'): 'Bern Campus',
             ('Pikett IT', 'Escalation'): 'Schweiz',
             ('Fortinet TAC', 'Vendor Support'): 'Fortinet',
+            ('SPIE WTO20011', 'Maintenance Partner'): 'field maintenance_partner',
         })
         expect(Device.objects.get(name='fw-thun-01'), {
             ('Hauswart Thun', 'Facility'): 'Thun Aussenstelle',
@@ -102,6 +105,7 @@ try:
             ('NOC', 'Technical'): 'Bern Campus',
             ('Pikett IT', 'Escalation'): 'Schweiz',
             ('Cluster Owner Bern', 'Technical'): 'bern-cluster',
+            ('SPIE WTO20011', 'Maintenance Partner'): 'field maintenance_partner',
             ('VMware Team', 'Technical'): 'VMware Prod',
         })
         expect(Cluster.objects.get(name='bern-cluster'), {
@@ -292,6 +296,15 @@ try:
         vmw = next((x for x in data.get('results', []) if x['contact']['name'] == 'VMware Team'), None)
         check(r.status_code == 200 and vmw and vmw['source']['level'] == 'clustergroup' and vmw['source']['distance'] == 2,
               f'api VM: VMware Team from the cluster group (status {r.status_code})')
+
+        fw = Device.objects.get(name='fw-bern-01')
+        r = c.get(fw.get_absolute_url())
+        check(r.status_code == 200 and 'SPIE WTO20011' in r.content.decode(), f'device page shows the CF contact (status {r.status_code})')
+        r = c.get('/api/plugins/contact-inheritance/effective-contacts/', {'object_type': 'dcim.device', 'object_id': fw.pk})
+        data = r.json() if r.status_code == 200 else {}
+        spie = next((x for x in data.get('results', []) if x['contact']['name'] == 'SPIE WTO20011'), None)
+        check(spie and spie['assignment'] is None and spie['field']['name'] == 'maintenance_partner'
+              and spie['role']['slug'] == 'maintenance-partner', f'api returns the CF contact (status {r.status_code})')
 
         r = c.get('/api/schema/')
         check(r.status_code == 200, f'api schema still renders (status {r.status_code})')

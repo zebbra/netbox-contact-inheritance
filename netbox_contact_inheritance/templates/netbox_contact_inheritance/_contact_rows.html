@@ -21,7 +21,13 @@
         </span>
       </td>
       <td>
-        {% if ec.inherited %}
+        {% if ec.field %}
+          <div class="small text-secondary">{% trans "Field" %}</div>
+          {{ ec.field.label|default:ec.field.name }}
+          {% if ec.via %}
+            <div class="small text-secondary text-nowrap"><i class="mdi mdi-cable-data"></i> {% trans "via" %} <a href="{{ ec.via.get_absolute_url }}" class="text-secondary">{{ ec.via }}</a></div>
+          {% endif %}
+        {% elif ec.inherited %}
           <div class="small text-secondary">{{ ec.source_label }}</div>
           <a href="{{ ec.source.get_absolute_url }}">{{ ec.source }}</a>
           {% if ec.via %}
