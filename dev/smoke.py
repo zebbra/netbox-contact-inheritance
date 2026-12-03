@@ -335,6 +335,8 @@ try:
         admin.config.set('plugins.netbox_contact_inheritance.display', 'both', commit=True)
         html = c.get(dev.get_absolute_url()).content.decode()
         check(tab_url in html and 'Linux Admins' in html, 'preference both: tab and card')
+        tab = c.get(contacts_url).content.decode()
+        check(f'href="{tab_url}"' in tab, 'both: contacts tab hint prefers the All Contacts tab')
         admin.config.clear('plugins.netbox_contact_inheritance.display', commit=True)
 
         r = c.get('/api/schema/')

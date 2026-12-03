@@ -4,7 +4,7 @@ from netbox.plugins import PluginTemplateExtension
 
 from .circuit_contacts import get_circuit_sections
 from .reach import COLUMN_LABELS, COLUMNS, get_contact_reach
-from .display import show_card
+from .display import show_card, show_tab
 from .resolver import field_groups, get_effective_contacts
 
 
@@ -21,8 +21,8 @@ def _on_contacts_tab(context):
 
 
 def _all_contacts_url(obj, request):
-    # The card on the detail page, or the All Contacts tab if the card is hidden
-    if not show_card(request):
+    # The All Contacts tab if it is shown, else the card on the detail page
+    if show_tab(request):
         try:
             return reverse(f'{obj._meta.app_label}:{obj._meta.model_name}_all_contacts', kwargs={'pk': obj.pk})
         except NoReverseMatch:
