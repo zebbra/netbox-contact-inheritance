@@ -103,7 +103,7 @@ def circuit_section(circuit, user=None):
     ot_provider = ObjectType.objects.get_for_model(circuit.provider)
     qs = ContactAssignment.objects.filter(
         Q(object_type=ot_circuit, object_id=circuit.pk) | Q(object_type=ot_provider, object_id=circuit.provider_id)
-    ).select_related('contact', 'role')
+    ).select_related('contact', 'role').prefetch_related('contact__groups')
     if user is not None:
         qs = qs.restrict(user, 'view')
     items = []

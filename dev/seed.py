@@ -5,8 +5,10 @@ from dcim.models import (
     Cable, Device, DeviceRole, DeviceType, FrontPort, Interface, Location, Manufacturer, PortMapping, Rack, RearPort,
     Region, Site, SiteGroup,
 )
+from core.models import ObjectType
+from extras.models import CustomField
 from tenancy.models import Contact, ContactAssignment, ContactGroup, ContactRole
-from virtualization.models import Cluster, ClusterType, VirtualMachine
+from virtualization.models import Cluster, ClusterGroup, ClusterType, VirtualMachine
 
 
 def get(model_cls, **kw):
@@ -107,14 +109,29 @@ cable(term_z, rp)
 cable(fp, if_dc)
 
 ctype = get(ClusterType, name='VMware', defaults={'slug': 'vmware'})
+cgroup = get(ClusterGroup, name='VMware Prod', defaults={'slug': 'vmware-prod'})
 cluster = get(Cluster, name='bern-cluster', defaults={'type': ctype, 'scope': campus})
+if cluster.group != cgroup:
+    cluster.group = cgroup
+    cluster.save()
 vm = get(VirtualMachine, name='vm-app-01', defaults={'cluster': cluster, 'site': campus})
+esx = get(Device, name='esx-bern-01', defaults={
+    'device_type': srv_t, 'role': srv_role, 'site': campus, 'location': room101, 'rack': rack101, 'cluster': cluster})
+
+# A vendor whose support contacts reach all its devices
+forti = get(Manufacturer, name='Fortinet', defaults={'slug': 'fortinet'})
+fgt_t = get(DeviceType, manufacturer=forti, model='FortiGate 100F', defaults={'slug': 'fortigate-100f'})
+fw_role = get(DeviceRole, name='Firewall', defaults={'slug': 'firewall'})
+fw_bern = get(Device, name='fw-bern-01', defaults={
+    'device_type': fgt_t, 'role': fw_role, 'site': campus, 'location': room101, 'rack': rack101})
+fw_thun = get(Device, name='fw-thun-01', defaults={'device_type': fgt_t, 'role': fw_role, 'site': branch})
 
 # Roles with their default inherit depth
 facility = get(ContactRole, name='Facility', defaults={'slug': 'facility'})
 technical = get(ContactRole, name='Technical', defaults={'slug': 'technical'})
 escalation = get(ContactRole, name='Escalation', defaults={'slug': 'escalation'})
-for role, depth in ((facility, 'site'), (technical, 'device'), (escalation, None)):
+vendor = get(ContactRole, name='Vendor Support', defaults={'slug': 'vendor-support'})
+for role, depth in ((facility, 'site'), (technical, 'device'), (escalation, None), (vendor, 'device')):
     role.custom_field_data['inherit_depth'] = depth
     role.save()
 
@@ -135,12 +152,40 @@ for name, email, phone in (
     ('WAN Team', 'wan@example.com', '+41 31 000 00 07'),
     ('Fibernet NOC', 'noc@fibernet.example', '+41 800 000 001'),
     ('Fibernet Account Manager', 'sales@fibernet.example', ''),
+    ('Fortinet TAC', 'support@fortinet.example', '+41 800 000 002'),
+    ('Fortinet Account Manager', 'sales@fortinet.example', ''),
+    ('VMware Team', 'vmware@example.com', '+41 31 000 00 08'),
+    ('Cluster Owner Bern', 'cluster-bern@example.com', ''),
 ):
     p = get(Contact, name=name, defaults={'email': email, 'phone': phone})
     p.groups.add(internal)
     people[name] = p
 
 ContactAssignment.objects.all().delete()
+
+# A custom field that points at a contact: the maintenance partner of a device
+partner_role = get(ContactRole, name='Maintenance Partner', defaults={'slug': 'maintenance-partner'})
+partners = tree(ContactGroup, 'Maintenance Partners')
+spie = get(Contact, name='SPIE WTO20011', defaults={'email': 'rma@spie.example'})
+spie.groups.add(partners)
+cf = get(CustomField, name='maintenance_partner', defaults={
+    'type': 'object', 'label': 'Maintenance Partner', 'related_object_type': ObjectType.objects.get_for_model(Contact)})
+cf.object_types.add(ObjectType.objects.get_for_model(Device))
+# A custom field that points at a contact group: the operating team of a device
+ops = tree(ContactGroup, 'Netzwerk Betrieb')
+if ops.description != 'Betrieb LAN und WAN':
+    ops.description = 'Betrieb LAN und WAN'
+    ops.save()
+for name in ('NOC', 'WAN Team'):
+    people[name].groups.add(ops)
+cf_group = get(CustomField, name='service_group', defaults={
+    'type': 'object', 'label': 'Service Group', 'related_object_type': ObjectType.objects.get_for_model(ContactGroup)})
+cf_group.object_types.add(ObjectType.objects.get_for_model(Device))
+for d in (fw_bern, esx):
+    d.refresh_from_db()
+    d.custom_field_data['maintenance_partner'] = spie.pk
+    d.custom_field_data['service_group'] = ops.pk if d == fw_bern else None
+    d.save()
 
 
 def assign(obj, contact, role, priority='', depth=None):
@@ -165,5 +210,9 @@ assign(srv_dc, 'Server Owner Lea', technical)
 assign(df, 'WAN Team', technical, 'primary')
 assign(provider, 'Fibernet NOC', technical, 'secondary')
 assign(provider, 'Fibernet Account Manager', escalation, depth='none')  # stays on the provider
+assign(forti, 'Fortinet TAC', vendor)                                     # every FortiGate
+assign(forti, 'Fortinet Account Manager', escalation, depth='none')       # stays on the manufacturer
+assign(cgroup, 'VMware Team', technical)                                 # all clusters of the group, their VMs and hosts
+assign(cluster, 'Cluster Owner Bern', technical, 'primary')
 
 print('seeded:', ContactAssignment.objects.count(), 'contact assignments')

@@ -1,6 +1,6 @@
 from netbox.plugins import PluginConfig
 
-__version__ = '0.2.0'
+__version__ = '0.3.0'
 
 
 class ContactInheritanceConfig(PluginConfig):
@@ -14,7 +14,12 @@ class ContactInheritanceConfig(PluginConfig):
     default_settings = {
         'depth_field': 'inherit_depth',
         'default_depth': 'device',
+        'display': 'card',
     }
+
+    def ready(self):
+        super().ready()
+        from . import views  # noqa: F401  registers the All Contacts tabs
 
 
 config = ContactInheritanceConfig

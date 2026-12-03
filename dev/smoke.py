@@ -12,7 +12,7 @@ from netbox_contact_inheritance.circuit_contacts import get_circuit_sections
 from netbox_contact_inheritance.reach import get_contact_reach
 from netbox_contact_inheritance.resolver import get_effective_contacts
 from tenancy.models import Contact
-from virtualization.models import VirtualMachine
+from virtualization.models import Cluster, VirtualMachine
 
 settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, 'testserver']  # Django test client host
 User = get_user_model()
@@ -34,7 +34,9 @@ def check(cond, msg):
 
 def summary(obj):
     return {
-        (ec.assignment.contact.name, ec.assignment.role.name): (str(ec.source) if ec.inherited else 'direct')
+        (ec.assignment.contact.name, ec.assignment.role.name): (
+            f'field {ec.field.name}' if ec.field else str(ec.source) if ec.inherited else 'direct'
+        )
         for ec in get_effective_contacts(obj)
     }
 
@@ -81,6 +83,34 @@ try:
         expect(VirtualMachine.objects.get(name='vm-app-01'), {
             ('NOC', 'Technical'): 'Bern Campus',
             ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Cluster Owner Bern', 'Technical'): 'bern-cluster',
+            ('VMware Team', 'Technical'): 'VMware Prod',
+        })
+        # Side branches: manufacturer of a device, cluster and cluster group of a host
+        expect(Device.objects.get(name='fw-bern-01'), {
+            ('Linux Admins', 'Technical'): 'Gebaeude A',
+            ('NOC', 'Technical'): 'Bern Campus',
+            ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Fortinet TAC', 'Vendor Support'): 'Fortinet',
+            ('SPIE WTO20011', 'Maintenance Partner'): 'field maintenance_partner',
+        })
+        expect(Device.objects.get(name='fw-thun-01'), {
+            ('Hauswart Thun', 'Facility'): 'Thun Aussenstelle',
+            ('NOC', 'Technical'): 'Schweiz',
+            ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Fortinet TAC', 'Vendor Support'): 'Fortinet',
+        })
+        expect(Device.objects.get(name='esx-bern-01'), {
+            ('Linux Admins', 'Technical'): 'Gebaeude A',
+            ('NOC', 'Technical'): 'Bern Campus',
+            ('Pikett IT', 'Escalation'): 'Schweiz',
+            ('Cluster Owner Bern', 'Technical'): 'bern-cluster',
+            ('SPIE WTO20011', 'Maintenance Partner'): 'field maintenance_partner',
+            ('VMware Team', 'Technical'): 'VMware Prod',
+        })
+        expect(Cluster.objects.get(name='bern-cluster'), {
+            ('Cluster Owner Bern', 'Technical'): 'direct',
+            ('VMware Team', 'Technical'): 'VMware Prod',
         })
         expect(Location.objects.get(name='Serverraum 1'), {
             ('Hauswart RZ', 'Facility'): 'RZ Zuerich West',
@@ -92,10 +122,10 @@ try:
             ('Pikett IT', 'Escalation'): 'Schweiz',
         })
 
-        # Reverse view: counts per level below each assignment, None = not reached
+        # Reverse view: counts per level below each assignment, for the levels it reaches
         def reach(contact):
             return {
-                str(r.assignment.object): {k: (c.count if c.reached else None) for k, c in r.cells.items()}
+                str(r.assignment.object): {k: c.count for k, c in r.cells.items() if c.reached}
                 for r in get_contact_reach(Contact.objects.get(name=contact))
             }
 
@@ -106,26 +136,26 @@ try:
                 print('     expected', expected)
 
         expect_reach('NOC', {
-            'Schweiz': {'sites': 4, 'locations': 7, 'racks': 3, 'devices': 7, 'vms': 1, 'circuits': None},
-            'Bern Campus': {'sites': None, 'locations': 3, 'racks': 1, 'devices': 2, 'vms': 1, 'circuits': None},
+            'Schweiz': {'sites': 4, 'locations': 7, 'racks': 3, 'devices': 10, 'vms': 1},
+            'Bern Campus': {'locations': 3, 'racks': 1, 'devices': 4, 'vms': 1},
         })
         expect_reach('Facility Region Bern', {
-            'Bern': {'sites': 2, 'locations': None, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'Bern': {'sites': 2},
         })
         expect_reach('Facility Region Zuerich', {
-            'Zuerich': {'sites': 2, 'locations': None, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'Zuerich': {'sites': 2},
         })
         expect_reach('Hauswart RZ', {
-            'RZ Zuerich West': {'sites': None, 'locations': 3, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'RZ Zuerich West': {'locations': 3},
         })
         expect_reach('Hauswart Thun', {
-            'Thun Aussenstelle': {'sites': None, 'locations': 0, 'racks': 1, 'devices': 2, 'vms': 0, 'circuits': None},
+            'Thun Aussenstelle': {'locations': 0, 'racks': 1, 'devices': 3, 'vms': 0},
         })
         expect_reach('Elektriker Gebaeude A', {
-            'Gebaeude A': {'sites': None, 'locations': 2, 'racks': 1, 'devices': None, 'vms': None, 'circuits': None},
+            'Gebaeude A': {'locations': 2, 'racks': 1},
         })
         expect_reach('Rack Owner Max', {
-            'sw-bern-a-101-01': {'sites': None, 'locations': None, 'racks': None, 'devices': None, 'vms': None, 'circuits': None},
+            'sw-bern-a-101-01': {},
         })
 
         # Circuits: own and provider contacts, then per side the scope and the cabled devices
@@ -180,13 +210,16 @@ try:
         check(len(z) == 1 and [d.name for d in z[0].devices] == ['srv-rz-a01-01'],
               'termination Z finds the server through the patch panel')
         expect_reach('Fibernet NOC', {
-            'Fibernet AG': {'sites': None, 'locations': None, 'racks': None, 'devices': None, 'vms': None,
-                            'circuits': 2},
+            'Fibernet AG': {'circuits': 2},
         })
         expect_reach('Fibernet Account Manager', {
-            'Fibernet AG': {'sites': None, 'locations': None, 'racks': None, 'devices': None, 'vms': None,
-                            'circuits': None},
+            'Fibernet AG': {},
         })
+
+        expect_reach('Fortinet TAC', {'Fortinet': {'devices': 2}})
+        expect_reach('Fortinet Account Manager', {'Fortinet': {}})
+        expect_reach('VMware Team', {'VMware Prod': {'clusters': 1, 'devices': 1, 'vms': 1}})
+        expect_reach('Cluster Owner Bern', {'bern-cluster': {'devices': 1, 'vms': 1}})
 
         admin = User.objects.get(username='admin')
         c = Client()
@@ -246,6 +279,66 @@ try:
         check(r.status_code == 200 and data.get('count') == 11 and lea and lea['section'] == 'Z'
               and lea['via']['display'] == 'srv-rz-a01-01',
               f'api circuit: 11 entries, Lea on side Z via the server (status {r.status_code}, {data.get("count")})')
+
+        cl = Cluster.objects.get(name='bern-cluster')
+        r = c.get(cl.get_absolute_url())
+        html = r.content.decode()
+        check(r.status_code == 200 and 'All Contacts' in html and 'VMware Team' in html,
+              f'cluster page shows panel (status {r.status_code})')
+        tac = Contact.objects.get(name='Fortinet TAC')
+        forti = tac.assignments.first().object
+        r = c.get(tac.get_absolute_url())
+        check(r.status_code == 200 and f'/dcim/devices/?manufacturer_id={forti.pk}' in r.content.decode(),
+              f'contact page links the manufacturer devices (status {r.status_code})')
+        r = c.get('/api/plugins/contact-inheritance/effective-contacts/',
+                  {'object_type': 'virtualization.virtualmachine', 'object_id': VirtualMachine.objects.get(name='vm-app-01').pk})
+        data = r.json() if r.status_code == 200 else {}
+        vmw = next((x for x in data.get('results', []) if x['contact']['name'] == 'VMware Team'), None)
+        check(r.status_code == 200 and vmw and vmw['source']['level'] == 'clustergroup' and vmw['source']['distance'] == 2,
+              f'api VM: VMware Team from the cluster group (status {r.status_code})')
+
+        fw = Device.objects.get(name='fw-bern-01')
+        r = c.get(fw.get_absolute_url())
+        check(r.status_code == 200 and 'SPIE WTO20011' in r.content.decode(), f'device page shows the CF contact (status {r.status_code})')
+        r = c.get('/api/plugins/contact-inheritance/effective-contacts/', {'object_type': 'dcim.device', 'object_id': fw.pk})
+        data = r.json() if r.status_code == 200 else {}
+        spie = next((x for x in data.get('results', []) if x['contact']['name'] == 'SPIE WTO20011'), None)
+        html = c.get(fw.get_absolute_url()).content.decode()
+        check('Netzwerk Betrieb' in html and 'Betrieb LAN und WAN' in html and '2 contacts' in html,
+              'device page shows the CF contact group in one row with description and count')
+        check('Maintenance Partners</a>' in html, 'device page shows the organisation of a contact')
+        grp = data.get('groups') or [{}]
+        check(len(data.get('groups', [])) == 1 and grp[0].get('contact_count') == 2
+              and grp[0]['field']['name'] == 'service_group', f"api returns the CF group: {data.get('groups')}")
+        check(spie and spie['assignment'] is None and spie['field']['name'] == 'maintenance_partner'
+              and spie['role']['slug'] == 'maintenance-partner', f'api returns the CF contact (status {r.status_code})')
+
+        # Card or tab: plugin default card, user preference tab
+        tab_url = f'/dcim/devices/{dev.pk}/all-contacts/'
+        admin.config.clear('plugins.netbox_contact_inheritance.display', commit=True)  # ignore a demo preference
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url not in html, 'default: no All Contacts tab')
+        r = c.get('/user/preferences/')
+        check(r.status_code == 200 and 'Own tab' in r.content.decode(), f'preference offered (status {r.status_code})')
+        admin.config.set('plugins.netbox_contact_inheritance.display', 'tab', commit=True)
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url in html and 'Linux Admins' not in html, 'preference tab: tab link, no card')
+        r = c.get(tab_url)
+        html = r.content.decode()
+        check(r.status_code == 200 and 'Linux Admins' in html and 'Prefer assigning' not in html,
+              f'tab shows the contacts without the hint (status {r.status_code})')
+        tab = c.get(contacts_url).content.decode()
+        check(f'href="{tab_url}"' in tab, 'contacts tab hint links to the All Contacts tab')
+        r = c.get(f'/circuits/circuits/{df.pk}/all-contacts/')
+        check(r.status_code == 200 and 'Side Z' in r.content.decode(), f'circuit tab (status {r.status_code})')
+        r = c.get(f'/virtualization/clusters/{cl.pk}/all-contacts/')
+        check(r.status_code == 200 and 'VMware Team' in r.content.decode(), f'cluster tab (status {r.status_code})')
+        admin.config.set('plugins.netbox_contact_inheritance.display', 'both', commit=True)
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url in html and 'Linux Admins' in html, 'preference both: tab and card')
+        tab = c.get(contacts_url).content.decode()
+        check(f'href="{tab_url}"' in tab, 'both: contacts tab hint prefers the All Contacts tab')
+        admin.config.clear('plugins.netbox_contact_inheritance.display', commit=True)
 
         r = c.get('/api/schema/')
         check(r.status_code == 200, f'api schema still renders (status {r.status_code})')

@@ -1,7 +1,7 @@
 # netbox-contact-inheritance
 
 NetBox plugin that shows contacts inherited from region, site group, site, location and rack on the
-objects below them. A facility manager assigned to a region shows up on every site, location and rack
+objects below them, and from manufacturers, clusters and providers on their devices, VMs and circuits. A facility manager assigned to a region shows up on every site, location and rack
 in it, and each entry tells where it is inherited from. You maintain one assignment instead of
 thousands.
 
@@ -40,18 +40,47 @@ to a device.
 <img src="docs/effective-contacts-device.png" alt="Effective contacts on a device" width="460">
 
 
-- An **All Contacts** panel on site, location, rack, device and virtual machine pages. It lists
-  the object's own contacts plus the inherited ones, with the object each one comes from.
-- A **Reach** panel on contact pages: per assignment, how many sites, locations, racks, devices and
-  VMs below the assigned object inherit it. Each count links to the regular NetBox list filtered to
+- An **All Contacts** panel on site, location, rack, device, virtual machine, cluster and circuit pages.
+  It lists the object's own contacts plus the inherited ones, with the object each one comes from. It
+  shows as a card on the detail page, as its own tab next to *Contacts*, or both: the plugin setting
+  `display` (`card`, `tab`, `both`) is the default, and each user can override it under
+  *Preferences > Plugins > All Contacts*.
+- A **Reach** panel on contact pages: per assignment, how many sites, locations, racks, devices, VMs,
+  clusters and circuits below the assigned object inherit it. Each count links to the regular NetBox list filtered to
   exactly those objects. When someone leaves, you see at a glance what depends on them.
 - A one-line hint on the native **Contacts** tab: it lists direct assignments only, prefer parent
-  objects, and N more contacts are inherited (linking to *All Contacts*).
+  objects, and N more contacts are inherited. The link goes to the *All Contacts* tab if it is shown,
+  else to the card on the detail page.
 - **Circuits:** the panel on circuits shows the circuit's own contacts and those of its provider. Below
   that comes one block per termination side (A, Z) with the contacts of the location or site the
   termination is attached to, plus those of the devices cabled to it. The cable path is traced through
   patch panels, and such entries are marked "via cable". A circuit termination page shows its own
   side. Provider contacts reach the circuits unless their inherit depth is `none`.
+- **Manufacturers:** contacts of a manufacturer reach all devices of its device types, e.g. the vendor
+  support on every FortiGate. They reach the devices unless their inherit depth is `none`, so an account
+  manager with `none` stays on the manufacturer.
+- **Clusters:** contacts of a cluster reach its VMs and its host devices; contacts of a cluster group
+  reach its clusters, their VMs and hosts. Here too, everything but `none` reaches them.
+- **Contacts in custom fields:** a custom field of type object or multiple objects that points at
+  *Contact* (e.g. `maintenance_partner` on devices) shows its contacts in *All Contacts* too, as
+  "Field" entries on the object itself. They are not inherited. Their role is the one set for the field
+  in `contact_field_roles`, else the contact role whose slug is the field name with `-` for `_`
+  (`maintenance-partner`). Use this for values that belong to the single object rather than to a level,
+  such as the support partner that depends on the purchase batch. A custom field that points at a
+  *Contact Group* shows as one row with the group, its description and its number of contacts (linked to
+  the contact list); the members are not listed. Groups are not part of `get_effective_contacts`; the
+  API returns them under `groups`.
+- Each contact shows its contact groups (e.g. its organisation) next to its name.
+
+  **Assignment or custom field?** Use a contact assignment, ideally on a parent object, for
+  responsibility that follows the location (facility, technical contact, electrician): one assignment
+  covers many objects through inheritance. Use a custom field for a contact that is an attribute of the
+  single object and differs between neighbours, such as the support partner that depends on the purchase
+  batch. Such a field holds exactly one value per object, is a column in the object list, can be
+  filtered and exported, and comes in with the object's CSV import or bulk edit. An assignment per device
+  would need a separate import, does not prevent duplicates, and gives none of this. A field has no
+  priority and is not inherited, and the *Reach* panel does not count it; to see the devices of a partner,
+  filter the device list by the field.
 - A read-only API endpoint with the effective contacts of an object:
 
   ```
@@ -61,7 +90,8 @@ to a device.
   Each result holds the assignment, the full contact, role, priority, `inherited`, the applied
   `inherit_depth` and the `source` object (type, id, level, distance). For `circuits.circuit` and
   `circuits.circuittermination`, each result also has a `section` (`circuit`, `A`, `Z`) and `via`
-  (the cabled device, or null).
+  (the cabled device, or null). For contacts from a custom field, `assignment` is null and `field`
+  holds the field's name and label.
 
 <img src="docs/reach-contact.png" alt="Reach of a contact" width="760">
 
@@ -71,9 +101,14 @@ to a device.
 Region (and parents) ─┐
 Site Group (and parents) ─┴─ Site ── Location (and parents) ── Rack ── Device
                               └──────────────────────────────────── Virtual Machine
+
+Side branches:  Manufacturer ── Device
+                Cluster Group ── Cluster ── Virtual Machine, host Device
+                Provider ── Circuit
 ```
 
-If the same contact has the same role on several levels, only the nearest assignment is shown.
+If the same contact has the same role on several levels, only the nearest assignment is shown. The
+side branches count as one level up (cluster group two).
 
 ### Inherit depth
 
@@ -90,6 +125,9 @@ Example (as in the dev seed): the role *Facility* defaults to `site`, so the reg
 shows on the sites only. The caretaker of a datacenter gets `location`: building, floors and rooms,
 but the racks belong to IT. The electrician of a building gets `rack`. At a small branch site the
 caretaker also restarts the server and gets `device`.
+
+The depth levels apply to the location hierarchy. On the side branches (provider, manufacturer, cluster,
+cluster group) only `none` matters: any other value reaches the whole branch.
 
 The Circuits column of the reach panel counts circuits for provider assignments only. Virtual circuits
 are not supported yet.
@@ -116,6 +154,8 @@ PLUGINS_CONFIG = {
     "netbox_contact_inheritance": {
         "depth_field": "inherit_depth",  # name of the custom field
         "default_depth": "device",
+        "contact_field_roles": {},       # custom field name -> contact role slug, for contacts in custom fields
+        "display": "card",               # card, tab or both; users can override it in their preferences
     },
 }
 ```
@@ -137,6 +177,7 @@ uvx pytest tests         # inheritance rules, no NetBox needed
 ```
 
 Code changes need `docker compose up -d --force-recreate netbox`. The seed builds Schweiz › Bern with a
-campus (building, floor, room, rack) and a small branch site, plus contacts on several levels. The
+campus (building, floor, room, rack) and a small branch site, a Fortinet manufacturer, a cluster group, a `maintenance_partner` custom field,
+plus contacts on several levels. The
 smoke test checks the effective contacts per object, the panel, the API and permissions, then rolls
 back.

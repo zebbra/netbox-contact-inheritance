@@ -15,6 +15,11 @@ LEVEL_RANK = {
     'device': 4,
 }
 
+# Side branches outside the location hierarchy (provider → circuit, manufacturer → device,
+# cluster group → cluster → VM and host device). An assignment there reaches everything the branch
+# leads to unless its depth is "none".
+SIDE_LEVELS = frozenset({'provider', 'manufacturer', 'cluster', 'clustergroup'})
+
 # Values of the inherit depth choice: how far down an assignment reaches.
 DEPTH_NONE = 'none'
 DEPTH_CHOICES = ('none', 'site', 'location', 'rack', 'device')
@@ -29,15 +34,18 @@ def normalize_depth(value, default=DEFAULT_DEPTH):
     return default
 
 
-def reaches(target_level, depth, inherited=True):
+def reaches(target_level, depth, inherited=True, source_level=None):
     """
     Return True if an assignment with the given inherit depth applies to a target at target_level.
-    Direct assignments (inherited=False) always apply.
+    Direct assignments (inherited=False) always apply. Assignments on a side branch (source_level in
+    SIDE_LEVELS) reach every target of the branch unless the depth is "none".
     """
     if not inherited:
         return True
     if depth == DEPTH_NONE:
         return False
+    if source_level in SIDE_LEVELS:
+        return True
     return LEVEL_RANK[target_level] <= LEVEL_RANK[depth]
 
 

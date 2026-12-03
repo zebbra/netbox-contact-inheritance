@@ -9,7 +9,7 @@ from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
 from tenancy.api.serializers import ContactAssignmentSerializer, ContactRoleSerializer, ContactSerializer
 
 from ..circuit_contacts import CIRCUIT_MODELS
-from ..resolver import SUPPORTED_MODELS, get_effective_contacts
+from ..resolver import SUPPORTED_MODELS, field_groups, get_effective_contacts
 
 
 class EffectiveContactsView(APIView):
@@ -50,7 +50,8 @@ class EffectiveContactsView(APIView):
         for ec in get_effective_contacts(obj, request.user):
             a = ec.assignment
             results.append({
-                'assignment': ContactAssignmentSerializer(a, nested=True, context=ctx).data,
+                'assignment': None if ec.field else ContactAssignmentSerializer(a, nested=True, context=ctx).data,
+                'field': {'name': ec.field.name, 'label': ec.field.label} if ec.field else None,
                 'contact': ContactSerializer(a.contact, context=ctx).data,
                 'role': ContactRoleSerializer(a.role, nested=True, context=ctx).data if a.role else None,
                 'priority': a.priority or None,
@@ -70,4 +71,11 @@ class EffectiveContactsView(APIView):
                     'display': str(ec.via),
                 } if ec.via else None,
             })
-        return Response({'count': len(results), 'results': results})
+        groups = [{
+            'group': {'id': fg.group.pk, 'display': str(fg.group), 'description': fg.group.description,
+                      'url': request.build_absolute_uri(fg.group.get_absolute_url())},
+            'role': ContactRoleSerializer(fg.role, nested=True, context=ctx).data if fg.role else None,
+            'field': {'name': fg.field.name, 'label': fg.field.label},
+            'contact_count': fg.contact_count,
+        } for fg in ([] if model in CIRCUIT_MODELS else field_groups(obj, request.user))]
+        return Response({'count': len(results), 'results': results, 'groups': groups})

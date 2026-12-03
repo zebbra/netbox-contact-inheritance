@@ -7,7 +7,7 @@
       to a parent object ({{ parents }}) and let them be inherited.
     {% endblocktrans %}
     {% if inherited_count %}
-      <a href="{{ object.get_absolute_url }}">
+      <a href="{{ all_contacts_url }}">
         {% blocktrans trimmed count counter=inherited_count %}
           {{ counter }} more contact is inherited, see All Contacts.
         {% plural %}
