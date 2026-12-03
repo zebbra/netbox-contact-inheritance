@@ -40,8 +40,11 @@ to a device.
 <img src="docs/effective-contacts-device.png" alt="Effective contacts on a device" width="460">
 
 
-- An **All Contacts** panel on site, location, rack, device, virtual machine and cluster pages. It lists
-  the object's own contacts plus the inherited ones, with the object each one comes from.
+- An **All Contacts** panel on site, location, rack, device, virtual machine, cluster and circuit pages.
+  It lists the object's own contacts plus the inherited ones, with the object each one comes from. It
+  shows as a card on the detail page, as its own tab next to *Contacts*, or both: the plugin setting
+  `display` (`card`, `tab`, `both`) is the default, and each user can override it under
+  *Preferences > Plugins > All Contacts*.
 - A **Reach** panel on contact pages: per assignment, how many sites, locations, racks, devices, VMs,
   clusters and circuits below the assigned object inherit it. Each count links to the regular NetBox list filtered to
   exactly those objects. When someone leaves, you see at a glance what depends on them.
@@ -140,7 +143,8 @@ PLUGINS_CONFIG = {
     "netbox_contact_inheritance": {
         "depth_field": "inherit_depth",  # name of the custom field
         "default_depth": "device",
-        "contact_field_roles": {},       # custom field name -> contact role slug, for contacts in custom fields
+        "contact_field_roles": {},
+        "display": "card",               # card, tab or both; users can override it in their preferences       # custom field name -> contact role slug, for contacts in custom fields
     },
 }
 ```

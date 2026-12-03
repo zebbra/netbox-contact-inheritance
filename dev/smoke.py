@@ -313,6 +313,30 @@ try:
         check(spie and spie['assignment'] is None and spie['field']['name'] == 'maintenance_partner'
               and spie['role']['slug'] == 'maintenance-partner', f'api returns the CF contact (status {r.status_code})')
 
+        # Card or tab: plugin default card, user preference tab
+        tab_url = f'/dcim/devices/{dev.pk}/all-contacts/'
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url not in html, 'default: no All Contacts tab')
+        r = c.get('/user/preferences/')
+        check(r.status_code == 200 and 'Own tab' in r.content.decode(), f'preference offered (status {r.status_code})')
+        admin.config.set('plugins.netbox_contact_inheritance.display', 'tab', commit=True)
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url in html and 'Linux Admins' not in html, 'preference tab: tab link, no card')
+        r = c.get(tab_url)
+        html = r.content.decode()
+        check(r.status_code == 200 and 'Linux Admins' in html and 'Prefer assigning' not in html,
+              f'tab shows the contacts without the hint (status {r.status_code})')
+        tab = c.get(contacts_url).content.decode()
+        check(f'href="{tab_url}"' in tab, 'contacts tab hint links to the All Contacts tab')
+        r = c.get(f'/circuits/circuits/{df.pk}/all-contacts/')
+        check(r.status_code == 200 and 'Side Z' in r.content.decode(), f'circuit tab (status {r.status_code})')
+        r = c.get(f'/virtualization/clusters/{cl.pk}/all-contacts/')
+        check(r.status_code == 200 and 'VMware Team' in r.content.decode(), f'cluster tab (status {r.status_code})')
+        admin.config.set('plugins.netbox_contact_inheritance.display', 'both', commit=True)
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url in html and 'Linux Admins' in html, 'preference both: tab and card')
+        admin.config.clear('plugins.netbox_contact_inheritance.display', commit=True)
+
         r = c.get('/api/schema/')
         check(r.status_code == 200, f'api schema still renders (status {r.status_code})')
 

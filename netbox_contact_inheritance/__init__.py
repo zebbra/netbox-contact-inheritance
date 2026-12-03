@@ -14,7 +14,12 @@ class ContactInheritanceConfig(PluginConfig):
     default_settings = {
         'depth_field': 'inherit_depth',
         'default_depth': 'device',
+        'display': 'card',
     }
+
+    def ready(self):
+        super().ready()
+        from . import views  # noqa: F401  registers the All Contacts tabs
 
 
 config = ContactInheritanceConfig
