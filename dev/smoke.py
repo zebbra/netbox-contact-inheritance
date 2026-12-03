@@ -315,6 +315,7 @@ try:
 
         # Card or tab: plugin default card, user preference tab
         tab_url = f'/dcim/devices/{dev.pk}/all-contacts/'
+        admin.config.clear('plugins.netbox_contact_inheritance.display', commit=True)  # ignore a demo preference
         html = c.get(dev.get_absolute_url()).content.decode()
         check(tab_url not in html, 'default: no All Contacts tab')
         r = c.get('/user/preferences/')
