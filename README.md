@@ -49,7 +49,8 @@ to a device.
   clusters and circuits below the assigned object inherit it. Each count links to the regular NetBox list filtered to
   exactly those objects. When someone leaves, you see at a glance what depends on them.
 - A one-line hint on the native **Contacts** tab: it lists direct assignments only, prefer parent
-  objects, and N more contacts are inherited (linking to *All Contacts*).
+  objects, and N more contacts are inherited. The link goes to the *All Contacts* tab if it is shown,
+  else to the card on the detail page.
 - **Circuits:** the panel on circuits shows the circuit's own contacts and those of its provider. Below
   that comes one block per termination side (A, Z) with the contacts of the location or site the
   termination is attached to, plus those of the devices cabled to it. The cable path is traced through
@@ -70,6 +71,16 @@ to a device.
   the contact list); the members are not listed. Groups are not part of `get_effective_contacts`; the
   API returns them under `groups`.
 - Each contact shows its contact groups (e.g. its organisation) next to its name.
+
+  **Assignment or custom field?** Use a contact assignment, ideally on a parent object, for
+  responsibility that follows the location (facility, technical contact, electrician): one assignment
+  covers many objects through inheritance. Use a custom field for a contact that is an attribute of the
+  single object and differs between neighbours, such as the support partner that depends on the purchase
+  batch. Such a field holds exactly one value per object, is a column in the object list, can be
+  filtered and exported, and comes in with the object's CSV import or bulk edit. An assignment per device
+  would need a separate import, does not prevent duplicates, and gives none of this. A field has no
+  priority and is not inherited, and the *Reach* panel does not count it; to see the devices of a partner,
+  filter the device list by the field.
 - A read-only API endpoint with the effective contacts of an object:
 
   ```
@@ -143,8 +154,8 @@ PLUGINS_CONFIG = {
     "netbox_contact_inheritance": {
         "depth_field": "inherit_depth",  # name of the custom field
         "default_depth": "device",
-        "contact_field_roles": {},
-        "display": "card",               # card, tab or both; users can override it in their preferences       # custom field name -> contact role slug, for contacts in custom fields
+        "contact_field_roles": {},       # custom field name -> contact role slug, for contacts in custom fields
+        "display": "card",               # card, tab or both; users can override it in their preferences
     },
 }
 ```
