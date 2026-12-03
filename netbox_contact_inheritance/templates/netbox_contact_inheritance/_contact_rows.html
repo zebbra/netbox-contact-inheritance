@@ -4,6 +4,7 @@
     <tr>
       <td>
         <a href="{{ a.contact.get_absolute_url }}">{{ a.contact }}</a>
+        {% for g in a.contact.groups.all %}{% if forloop.first %}<span class="small text-secondary"> &middot; {% endif %}<a href="{{ g.get_absolute_url }}" class="text-secondary">{{ g }}</a>{% if not forloop.last %}, {% else %}</span>{% endif %}{% endfor %}
         {% if a.contact.phone or a.contact.email %}
           <div class="small">
             {% if a.contact.phone %}<a href="tel:{{ a.contact.phone }}" class="text-secondary text-nowrap me-2"><i class="mdi mdi-phone-outline"></i> {{ a.contact.phone }}</a>{% endif %}

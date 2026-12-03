@@ -62,7 +62,11 @@ to a device.
   "Field" entries on the object itself. They are not inherited. Their role is the one set for the field
   in `contact_field_roles`, else the contact role whose slug is the field name with `-` for `_`
   (`maintenance-partner`). Use this for values that belong to the single object rather than to a level,
-  such as the support partner that depends on the purchase batch.
+  such as the support partner that depends on the purchase batch. A custom field that points at a
+  *Contact Group* shows as one row with the group, its description and its number of contacts (linked to
+  the contact list); the members are not listed. Groups are not part of `get_effective_contacts`; the
+  API returns them under `groups`.
+- Each contact shows its contact groups (e.g. its organisation) next to its name.
 - A read-only API endpoint with the effective contacts of an object:
 
   ```

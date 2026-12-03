@@ -6,7 +6,7 @@ from django.db.models import Q
 
 from core.models import ObjectType
 from dcim.models import Device, Location, Rack, Region, Site, SiteGroup
-from tenancy.models import Contact, ContactAssignment, ContactRole
+from tenancy.models import Contact, ContactAssignment, ContactGroup, ContactRole
 from virtualization.models import Cluster, VirtualMachine
 
 from .rules import DEFAULT_DEPTH, DEPTH_NONE, normalize_depth, pick_nearest, reaches
@@ -131,11 +131,11 @@ class EffectiveContact:
         return LEVEL_LABELS[self.source_level]
 
 
-def field_contacts(obj, user=None, cfg=None):
+def _field_values(obj, model, user=None, cfg=None):
     """
-    Contacts referenced by custom fields of type object or multiple objects (related to Contact) on obj,
-    as EffectiveContact entries with an unsaved ContactAssignment. The role is the one configured in
-    contact_field_roles for the field, else the role whose slug is the field name with - for _.
+    Yield (custom field, role, objects) for each custom field of type object or multiple objects on obj
+    that points at model and has a value. The role is the one configured in contact_field_roles for the
+    field, else the role whose slug is the field name with - for _ (None if there is no such role).
     """
     from extras.choices import CustomFieldTypeChoices
     from extras.models import CustomField
@@ -143,21 +143,50 @@ def field_contacts(obj, user=None, cfg=None):
     cfg = cfg or plugin_settings()
     fields = CustomField.objects.filter(
         object_types=ObjectType.objects.get_for_model(obj),
-        related_object_type=ObjectType.objects.get_for_model(Contact),
+        related_object_type=ObjectType.objects.get_for_model(model),
         type__in=(CustomFieldTypeChoices.TYPE_OBJECT, CustomFieldTypeChoices.TYPE_MULTIOBJECT),
     )
-    result = []
     for cf in fields:
         value = obj.custom_field_data.get(cf.name)
         ids = value if isinstance(value, list) else [value] if value else []
         if not ids:
             continue
-        contacts = Contact.objects.filter(pk__in=ids)
+        objects = model.objects.filter(pk__in=ids)
         if user is not None:
-            contacts = contacts.restrict(user, 'view')
+            objects = objects.restrict(user, 'view')
         role_slug = cfg['contact_field_roles'].get(cf.name, cf.name.replace('_', '-'))
-        role = ContactRole.objects.filter(slug=role_slug).first()
-        for contact in contacts:
+        yield cf, ContactRole.objects.filter(slug=role_slug).first(), objects
+
+
+@dataclass
+class FieldGroup:
+    field: object
+    role: object
+    group: object
+    contact_count: int
+
+
+def field_groups(obj, user=None, cfg=None):
+    """
+    Contact groups referenced by custom fields on obj, one entry per group with its number of contacts
+    (including subgroups). Shown in the panel as one row each; not part of get_effective_contacts.
+    """
+    result = []
+    for cf, role, groups in _field_values(obj, ContactGroup, user, cfg):
+        for group in groups:
+            members = Contact.objects.filter(groups__in=group.get_descendants(include_self=True)).distinct()
+            result.append(FieldGroup(cf, role, group, members.count()))
+    return result
+
+
+def field_contacts(obj, user=None, cfg=None):
+    """
+    Contacts referenced by custom fields of type object or multiple objects (related to Contact) on obj,
+    as EffectiveContact entries with an unsaved ContactAssignment.
+    """
+    result = []
+    for cf, role, contacts in _field_values(obj, Contact, user, cfg):
+        for contact in contacts.prefetch_related('groups'):
             a = ContactAssignment(object_type=ObjectType.objects.get_for_model(obj), object_id=obj.pk,
                                   contact=contact, role=role, priority='')
             result.append(EffectiveContact(a, obj, None, 0, False, DEPTH_NONE, field=cf))
@@ -194,7 +223,7 @@ def get_effective_contacts(obj, user=None):
     q = Q()
     for ot_id, ids in ids_by_type.items():
         q |= Q(object_type_id=ot_id, object_id__in=ids)
-    qs = ContactAssignment.objects.filter(q).select_related('contact', 'role')
+    qs = ContactAssignment.objects.filter(q).select_related('contact', 'role').prefetch_related('contact__groups')
     if user is not None:
         qs = qs.restrict(user, 'view')
 

@@ -1,7 +1,7 @@
-{% load i18n %}
+{% load helpers i18n %}
 <div class="card">
   <h2 class="card-header">{{ title }}</h2>
-  {% if effective_contacts %}
+  {% if effective_contacts or field_groups %}
     <div class="table-responsive">
       <table class="table table-hover">
         <thead>
@@ -13,6 +13,23 @@
         </thead>
         <tbody>
           {% include 'netbox_contact_inheritance/_contact_rows.html' with items=effective_contacts %}
+          {% for fg in field_groups %}
+            <tr>
+              <td>
+                <i class="mdi mdi-account-group-outline text-secondary"></i>
+                <a href="{{ fg.group.get_absolute_url }}">{{ fg.group }}</a>
+                <div class="small text-secondary">
+                  {% if fg.group.description %}{{ fg.group.description }} &middot; {% endif %}
+                  <a href="{% url 'tenancy:contact_list' %}?group_id={{ fg.group.pk }}" class="text-secondary">{% blocktrans trimmed count counter=fg.contact_count %}{{ counter }} contact{% plural %}{{ counter }} contacts{% endblocktrans %}</a>
+                </div>
+              </td>
+              <td>{% if fg.role %}<a href="{{ fg.role.get_absolute_url }}">{{ fg.role }}</a>{% else %}&mdash;{% endif %}</td>
+              <td>
+                <div class="small text-secondary">{% trans "Field" %}</div>
+                {{ fg.field.label|default:fg.field.name }}
+              </td>
+            </tr>
+          {% endfor %}
         </tbody>
       </table>
     </div>

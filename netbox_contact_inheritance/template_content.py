@@ -2,7 +2,7 @@ from netbox.plugins import PluginTemplateExtension
 
 from .circuit_contacts import get_circuit_sections
 from .reach import COLUMN_LABELS, COLUMNS, get_contact_reach
-from .resolver import get_effective_contacts
+from .resolver import field_groups, get_effective_contacts
 
 
 
@@ -48,9 +48,11 @@ class AllContactsPanel(PluginTemplateExtension):
     def right_page(self):
         if not _can_view(self.context):
             return ''
+        obj, user = self.context['object'], self.context['request'].user
         return self.render('netbox_contact_inheritance/effective_contacts.html', {
             'title': 'All Contacts',
-            'effective_contacts': get_effective_contacts(self.context['object'], self.context['request'].user),
+            'effective_contacts': get_effective_contacts(obj, user),
+            'field_groups': field_groups(obj, user),
         })
 
     def alerts(self):

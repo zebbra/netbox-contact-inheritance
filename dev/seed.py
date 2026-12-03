@@ -171,9 +171,20 @@ spie.groups.add(partners)
 cf = get(CustomField, name='maintenance_partner', defaults={
     'type': 'object', 'label': 'Maintenance Partner', 'related_object_type': ObjectType.objects.get_for_model(Contact)})
 cf.object_types.add(ObjectType.objects.get_for_model(Device))
+# A custom field that points at a contact group: the operating team of a device
+ops = tree(ContactGroup, 'Netzwerk Betrieb')
+if ops.description != 'Betrieb LAN und WAN':
+    ops.description = 'Betrieb LAN und WAN'
+    ops.save()
+for name in ('NOC', 'WAN Team'):
+    people[name].groups.add(ops)
+cf_group = get(CustomField, name='service_group', defaults={
+    'type': 'object', 'label': 'Service Group', 'related_object_type': ObjectType.objects.get_for_model(ContactGroup)})
+cf_group.object_types.add(ObjectType.objects.get_for_model(Device))
 for d in (fw_bern, esx):
     d.refresh_from_db()
     d.custom_field_data['maintenance_partner'] = spie.pk
+    d.custom_field_data['service_group'] = ops.pk if d == fw_bern else None
     d.save()
 
 

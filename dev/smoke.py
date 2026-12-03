@@ -303,6 +303,13 @@ try:
         r = c.get('/api/plugins/contact-inheritance/effective-contacts/', {'object_type': 'dcim.device', 'object_id': fw.pk})
         data = r.json() if r.status_code == 200 else {}
         spie = next((x for x in data.get('results', []) if x['contact']['name'] == 'SPIE WTO20011'), None)
+        html = c.get(fw.get_absolute_url()).content.decode()
+        check('Netzwerk Betrieb' in html and 'Betrieb LAN und WAN' in html and '2 contacts' in html,
+              'device page shows the CF contact group in one row with description and count')
+        check('Maintenance Partners</a>' in html, 'device page shows the organisation of a contact')
+        grp = data.get('groups') or [{}]
+        check(len(data.get('groups', [])) == 1 and grp[0].get('contact_count') == 2
+              and grp[0]['field']['name'] == 'service_group', f"api returns the CF group: {data.get('groups')}")
         check(spie and spie['assignment'] is None and spie['field']['name'] == 'maintenance_partner'
               and spie['role']['slug'] == 'maintenance-partner', f'api returns the CF contact (status {r.status_code})')
 
