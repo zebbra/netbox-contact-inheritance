@@ -42,15 +42,15 @@ to a device.
 
 - An **All Contacts** panel on site, location, rack, device, virtual machine, cluster and circuit pages.
   It lists the object's own contacts plus the inherited ones, with the object each one comes from. It
-  shows as a card on the detail page, as its own tab next to *Contacts*, or both: the plugin setting
-  `display` (`card`, `tab`, `both`) is the default, and each user can override it under
+  shows as a card on the detail page, as its own tab next to *Contacts*, both, or not at all: the plugin
+  setting `display` (`card`, `tab`, `both`, `none`) is the default, and each user can override it under
   *Preferences > Plugins > All Contacts*.
 - A **Reach** panel on contact pages: per assignment, how many sites, locations, racks, devices, VMs,
   clusters and circuits below the assigned object inherit it. Each count links to the regular NetBox list filtered to
   exactly those objects. When someone leaves, you see at a glance what depends on them.
 - A one-line hint on the native **Contacts** tab: it lists direct assignments only, prefer parent
   objects, and N more contacts are inherited. The link goes to the *All Contacts* tab if it is shown,
-  else to the card on the detail page.
+  else to the card on the detail page. If the panel is hidden, the hint points to the preferences instead.
 - **Circuits:** the panel on circuits shows the circuit's own contacts and those of its provider. Below
   that comes one block per termination side (A, Z) with the contacts of the location or site the
   termination is attached to, plus those of the devices cabled to it. The cable path is traced through
@@ -155,7 +155,7 @@ PLUGINS_CONFIG = {
         "depth_field": "inherit_depth",  # name of the custom field
         "default_depth": "device",
         "contact_field_roles": {},       # custom field name -> contact role slug, for contacts in custom fields
-        "display": "card",               # card, tab or both; users can override it in their preferences
+        "display": "card",               # card, tab, both or none; users can override it in their preferences
     },
 }
 ```
