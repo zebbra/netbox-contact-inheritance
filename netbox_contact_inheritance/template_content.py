@@ -21,13 +21,15 @@ def _on_contacts_tab(context):
 
 
 def _all_contacts_url(obj, request):
-    # The All Contacts tab if it is shown, else the card on the detail page
+    # The All Contacts tab if it is shown, else the card on the detail page, else None (hidden)
     if show_tab(request):
         try:
             return reverse(f'{obj._meta.app_label}:{obj._meta.model_name}_all_contacts', kwargs={'pk': obj.pk})
         except NoReverseMatch:
             pass
-    return obj.get_absolute_url()
+    if show_card(request):
+        return obj.get_absolute_url()
+    return None
 
 
 def _contacts_tab_hint(extension, parents):
@@ -43,6 +45,7 @@ def _contacts_tab_hint(extension, parents):
         'parents': parents,
         'inherited_count': inherited,
         'all_contacts_url': _all_contacts_url(obj, context['request']),
+        'preferences_url': reverse('account:preferences'),
     })
 
 
