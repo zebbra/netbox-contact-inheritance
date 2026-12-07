@@ -1,6 +1,6 @@
 [project]
 name = "netbox-contact-inheritance"
-version = "0.3.0"
+version = "0.3.1"
 description = "NetBox plugin that shows contacts inherited from region, site, location and rack on the objects below them"
 readme = "README.md"
 license = "MIT"
