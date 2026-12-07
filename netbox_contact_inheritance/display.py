@@ -1,5 +1,5 @@
 """
-Where the All Contacts panel shows: as a card on the detail page, as its own tab, or both.
+Where the All Contacts panel shows: as a card on the detail page, as its own tab, both, or nowhere.
 
 The plugin setting `display` is the default; each user can override it in their preferences.
 """
@@ -7,7 +7,7 @@ from django.conf import settings
 
 from netbox.context import current_request
 
-DISPLAY_CHOICES = ('card', 'tab', 'both')
+DISPLAY_CHOICES = ('card', 'tab', 'both', 'none')
 PREFERENCE = 'plugins.netbox_contact_inheritance.display'
 
 

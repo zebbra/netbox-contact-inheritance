@@ -6,7 +6,7 @@
       The table below lists only the contacts assigned directly to this object. Prefer assigning contacts
       to a parent object ({{ parents }}) and let them be inherited.
     {% endblocktrans %}
-    {% if inherited_count %}
+    {% if inherited_count and all_contacts_url %}
       <a href="{{ all_contacts_url }}">
         {% blocktrans trimmed count counter=inherited_count %}
           {{ counter }} more contact is inherited, see All Contacts.
@@ -14,6 +14,13 @@
           {{ counter }} more contacts are inherited, see All Contacts.
         {% endblocktrans %}
       </a>
+    {% elif inherited_count %}
+      {% blocktrans trimmed count counter=inherited_count %}
+        {{ counter }} more contact is inherited.
+      {% plural %}
+        {{ counter }} more contacts are inherited.
+      {% endblocktrans %}
+      <a href="{{ preferences_url }}">{% trans "Turn on All Contacts in your preferences to see them." %}</a>
     {% endif %}
   </div>
 </div>

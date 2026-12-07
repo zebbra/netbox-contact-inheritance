@@ -338,6 +338,12 @@ try:
         check(tab_url in html and 'Linux Admins' in html, 'preference both: tab and card')
         tab = c.get(contacts_url).content.decode()
         check(f'href="{tab_url}"' in tab, 'both: contacts tab hint prefers the All Contacts tab')
+        admin.config.set('plugins.netbox_contact_inheritance.display', 'none', commit=True)
+        html = c.get(dev.get_absolute_url()).content.decode()
+        check(tab_url not in html and 'Linux Admins' not in html, 'preference none: no tab, no card')
+        tab = c.get(contacts_url).content.decode()
+        check('href="/user/preferences/"' in tab and 'see All Contacts' not in tab,
+              'none: contacts tab hint points to the preferences')
         admin.config.clear('plugins.netbox_contact_inheritance.display', commit=True)
 
         r = c.get('/api/schema/')
