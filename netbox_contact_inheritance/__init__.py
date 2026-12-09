@@ -9,6 +9,7 @@ class ContactInheritanceConfig(PluginConfig):
     description = 'Show contacts inherited from region, site, location and rack on the objects below them'
     version = __version__
     author = 'Stefan Grosser'
+    author_email = 'stefan.grosser@zebbra.ch'
     base_url = 'contact-inheritance'
     min_version = '4.6.5'
     default_settings = {

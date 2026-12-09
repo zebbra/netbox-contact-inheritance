@@ -4,7 +4,7 @@ version = "0.3.1"
 description = "NetBox plugin that shows contacts inherited from region, site, location and rack on the objects below them"
 readme = "README.md"
 license = "MIT"
-authors = [{ name = "Stefan Grosser" }]
+authors = [{ name = "Stefan Grosser", email = "stefan.grosser@zebbra.ch" }]
 requires-python = ">=3.12"
 classifiers = ["Framework :: Django", "Programming Language :: Python :: 3"]
 
